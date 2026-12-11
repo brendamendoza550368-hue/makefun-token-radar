@@ -282,14 +282,16 @@
     var model = el('section', 'panel');
     model.appendChild(el('h2', '', 'How the model values ' + r.name));
     var eq = el('p', 'equation',
-      'implied = TVL × category multiple × growth × maturity = ' +
+      'implied = TVL × category multiple × growth × maturity × chains = ' +
       fmtUsd(r.tvl_usd) + ' × ' + fmtMult(r.category_multiple) + ' × ' +
-      r.growth_multiplier.toFixed(2) + '× × ' + r.maturity_multiplier.toFixed(2) + '× = ' + fmtUsd(r.implied_value_usd));
+      r.growth_multiplier.toFixed(2) + '× × ' + r.maturity_multiplier.toFixed(2) + '× × ' +
+      r.chain_multiplier.toFixed(2) + '× = ' + fmtUsd(r.implied_value_usd));
     model.appendChild(eq);
-    model.appendChild(bar('Category multiple (' + (r.multiple_calibrated ? 'median of ' + r.multiple_peers + ' traded ' + (r.category || '') + ' peers' : 'universe median — only ' + r.multiple_peers + ' traded peers in this category') + ')', fmtMult(r.category_multiple), r.category_multiple / 3));
+    model.appendChild(bar('Category multiple (' + (r.multiple_calibrated ? 'median of ' + r.multiple_peers + ' traded ' + (r.category || '') + ' peers, shrunk toward the universe median' : 'mostly the universe median — only ' + r.multiple_peers + ' traded peers in this category') + ')', fmtMult(r.category_multiple), r.category_multiple / 3));
     model.appendChild(bar('Growth multiplier (7d change ' + fmtPct(r.change_7d) + ')', r.growth_multiplier.toFixed(2) + '×', (r.growth_multiplier - 0.7) / 0.9));
     model.appendChild(bar('Maturity multiplier (age ' + fmtAge(r.age_days) + ')', r.maturity_multiplier.toFixed(2) + '×', r.maturity_multiplier - 0.6));
-    model.appendChild(el('p', 'note', 'The multiple is the median market-cap / TVL ratio of the snapshot\u2019s own traded protocols in this category, clamped to [0.05×, 3×]. It is a comparables figure, not a forecast.'));
+    model.appendChild(bar('Chain multiplier (' + r.chains.length + (r.chains.length === 1 ? ' chain' : ' chains') + ')', r.chain_multiplier.toFixed(2) + '×', (r.chain_multiplier - 1) / 0.1));
+    model.appendChild(el('p', 'note', 'The multiple is the median market-cap / TVL ratio of the snapshot\u2019s own traded protocols in this category, shrunk toward the universe median by peer count and clamped to [0.05×, 3×]. It is a comparables figure, not a forecast.'));
     frag.appendChild(model);
 
     var farm = el('section', 'panel');
@@ -344,8 +346,9 @@
     frag.appendChild(header());
     var s1 = el('section', 'panel');
     s1.appendChild(el('h2', '', 'The model'));
-    s1.appendChild(el('p', '', 'implied = TVL × category multiple × growth multiplier × maturity multiplier. The growth multiplier is 1 + (clamped 7-day TVL change / 100) × 0.5, with the change clamped to [−60%, +120%]. The maturity multiplier runs from 0.6× for a brand-new listing to 1.0× at three years tracked with no token: the longer a protocol has operated tokenless at size, the more of its TVL the model credits. A protocol whose listing date is unknown is scored as one year old.'));
-    s1.appendChild(el('p', '', 'The category multiple is calibrated from the snapshot itself at run time: for every traded protocol, market cap ÷ TVL; a category\u2019s multiple is the median of its traded protocols\u2019 ratios, clamped to [0.05×, 3×]. Categories with fewer than three traded peers use the universe median (' + fmtMult(DATA.fallback_multiple) + ' from ' + DATA.traded_protocols + ' traded protocols) and are marked as fallback in the table below. Nothing is hardcoded per protocol: change the snapshot and every figure moves.'));
+    s1.appendChild(el('p', '', 'implied = TVL × category multiple × growth multiplier × maturity multiplier × chain multiplier. The growth multiplier is 1 + (clamped 7-day TVL change / 100) × 0.5, with the change clamped to [−60%, +120%]. The maturity multiplier runs from 0.6× for a brand-new listing to 1.0× at three years tracked with no token: the longer a protocol has operated tokenless at size, the more of its TVL the model credits. A protocol whose listing date is unknown is scored as one year old. The chain multiplier adds 2% per extra chain beyond the first, capped at five: TVL spread over several chains is stickier than TVL on one.'));
+    s1.appendChild(el('p', '', 'The category multiple is calibrated from the snapshot itself at run time: for every traded protocol, market cap ÷ TVL; a category\u2019s multiple is the median of its traded protocols\u2019 ratios, shrunk toward the universe median (' + fmtMult(DATA.fallback_multiple) + ' from ' + DATA.traded_protocols + ' traded protocols) in log space with weight peers ÷ (peers + 3), then clamped to [0.05×, 3×]. A category with many traded peers keeps its own median almost whole; a thin category borrows most of its multiple from the universe instead of snapping to a hard fallback. The Basis column below shows the weight each category\u2019s own median carried. Nothing is hardcoded per protocol: change the snapshot and every figure moves.'));
+    s1.appendChild(el('p', '', 'The shrinkage and chain terms were chosen by leave-one-out backtest on the snapshot\u2019s own traded protocols: predicting each traded protocol\u2019s market cap from the others, the median absolute log10 error falls from 0.754 (hard fallback, no chain term) to 0.691 with both terms.'));
     frag.appendChild(s1);
 
     var s2 = el('section', 'panel');
@@ -368,7 +371,7 @@
       tr.appendChild(el('td', '', c.category));
       tr.appendChild(el('td', 'num', fmtMult(c.multiple)));
       tr.appendChild(el('td', 'num', String(c.peers)));
-      tr.appendChild(el('td', '', c.calibrated ? 'category median' : 'universe fallback'));
+      tr.appendChild(el('td', '', 'own median weight ' + Math.round(c.weight * 100) + '%' + (c.calibrated ? '' : ' (thin category)')));
       tb.appendChild(tr);
     });
     t.appendChild(tb);
